@@ -11,6 +11,52 @@ describe "OpenSSL signature algorithms" do
       .to_return(status: 200, body: {issuer: issuer, jwks_uri: jwks_uri}.to_json)
   end
 
+  if OpenSSL::PKey::OneShot::Algorithm::Ed25519.supported?
+    # RFC 8032 section 7.1, test vector 1.
+    ed25519_seed = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+    ed25519_public = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    ed25519 = JWT::Algorithm::Ed25519
+
+    it "uses the Ed25519 JOSE identifier with hex and PEM keys" do
+      token = JWT.encode(payload, ed25519_seed, ed25519)
+      decoded, header = JWT.decode(token) { ed25519_public }
+      header["alg"].should eq("Ed25519")
+      decoded["sub"].should eq("test")
+      Base64.decode(token.split('.').last).size.should eq(64)
+
+      der = "302e020100300506032b657004220420#{ed25519_seed}".hexbytes
+      private_pem = "-----BEGIN PRIVATE KEY-----\n#{Base64.strict_encode(der)}\n-----END PRIVATE KEY-----\n"
+      public_pem = OpenSSL::PKey::OneShot.from_public_key(ed25519_public.hexbytes, :ed25519).public_pem
+      JWT.encode(payload, private_pem, ed25519).should eq(token)
+      JWT.decode(token, public_pem, ed25519).first.should eq(decoded)
+    end
+
+    it "requires a matching algorithm and uses hex verification keys as public keys" do
+      legacy = JWT::Algorithm::EdDSA
+      legacy_token = JWT.encode(payload, ed25519_seed, legacy)
+      token = JWT.encode(payload, ed25519_seed, ed25519)
+
+      expect_raises(JWT::DecodeError, /expected Ed25519/) { JWT.decode(legacy_token, ed25519_public, ed25519) }
+      expect_raises(JWT::DecodeError, /expected EdDSA/) { JWT.decode(token, ed25519_public, legacy) }
+      expect_raises(JWT::VerificationError) { JWT.decode(token, ed25519_seed, ed25519) }
+    end
+
+    it "validates Ed25519 JWTs with a matching OKP key from JWKS" do
+      key = {
+        kid: "ed25519-key", kty: "OKP", crv: "Ed25519", alg: "Ed25519",
+        x: Base64.urlsafe_encode(ed25519_public.hexbytes, false),
+      }
+      token = JWT.encode(payload, ed25519_seed, ed25519, kid: key[:kid])
+      jwks_stub = WebMock.stub(:get, jwks_uri).to_return(status: 200, body: {keys: [key]}.to_json)
+      validator = JWT::JWKS.new
+      validator.validate(token, issuer: issuer).should eq(JSON.parse(payload.to_json))
+      validator.validate(JWT.encode(payload, ed25519_seed, ed25519), issuer: issuer).should eq(JSON.parse(payload.to_json))
+
+      jwks_stub.to_return(status: 200, body: {keys: [key.merge({alg: "EdDSA"})]}.to_json)
+      JWT::JWKS.new.validate(token, issuer: issuer).should be_nil
+    end
+  end
+
   {% if compare_versions(LibCrypto::OPENSSL_VERSION, "1.1.1") >= 0 %}
     # RFC 8032, section 7.4 (Blank).
     ed448_seed = "6c82a562cb808d10d632be89c8513ebf6c929f34ddfa8c9f63c9960ef6e348a3" +
@@ -29,6 +75,7 @@ describe "OpenSSL signature algorithms" do
 
         other = algorithm == JWT::Algorithm::Ed448 ? JWT::Algorithm::EdDSA : JWT::Algorithm::Ed448
         expect_raises(JWT::DecodeError, /Invalid alg in JWT header/) { JWT.decode(token, ed448_public, other) }
+        expect_raises(JWT::VerificationError) { JWT.decode(token, ed448_public, JWT::Algorithm::Ed25519) }
 
         WebMock.stub(:get, jwks_uri)
           .to_return(status: 200, body: {keys: [ed448_jwk.merge({alg: algorithm.jose_name})]}.to_json)

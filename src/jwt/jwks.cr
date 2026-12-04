@@ -36,7 +36,7 @@ module JWT
       "RS256", "RS384", "RS512",
       "PS256", "PS384", "PS512",
       "ES256", "ES384", "ES512",
-      "EdDSA", "Ed448",
+      "EdDSA", "Ed25519", "Ed448",
       "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
     }
 
@@ -373,7 +373,7 @@ module JWT
         algorithm.to_s.starts_with?("ES")
       when "OKP"
         case jwk.crv
-        when "Ed25519" then algorithm == Algorithm::EdDSA
+        when "Ed25519" then algorithm.in?(Algorithm::EdDSA, Algorithm::Ed25519)
         when "Ed448"   then algorithm.in?(Algorithm::EdDSA, Algorithm::Ed448)
         else                false
         end

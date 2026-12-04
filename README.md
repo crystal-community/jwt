@@ -65,13 +65,15 @@ end
 * [x] RSA (RS256, RS384, RS512)
 * [x] RSA-PSS (PS256, PS384, PS512)
 * [x] ECDSA (ES256, ES256K, ES384, ES512)
-* [x] Edwards-curve Digital Signature Algorithm (`EdDSA` with Ed25519 or Ed448, and `Ed448`)
+* [x] Edwards-curve Digital Signature Algorithm (`Ed25519`, `Ed448`, and legacy `EdDSA`)
 * [x] ML-DSA (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`)
 
-Ed25519 uses `JWT::Algorithm::EdDSA` on OpenSSL 1.1.1 or later, or LibreSSL 3.7
-or later. Sign with a 32-byte hex-encoded seed or an unencrypted PKCS#8 PEM key.
-Pass a PEM public key for public-key verification. Direct decoding still accepts
-legacy hex keys, which can represent either a public key or a private seed.
+Ed25519 requires OpenSSL 1.1.1 or later, or LibreSSL 3.7 or later. Use
+`JWT::Algorithm::Ed25519` for the `Ed25519` identifier and
+`JWT::Algorithm::EdDSA` for legacy tokens. Sign with a 32-byte hex-encoded seed
+or an unencrypted PKCS#8 PEM key. Verify `Ed25519` tokens with a 32-byte
+hex-encoded public key or a PEM public key. Direct `EdDSA` decoding also accepts
+hex-encoded private seeds for compatibility. [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2)
 
 Ed448 requires OpenSSL 1.1.1 or later. Use `JWT::Algorithm::Ed448` for new tokens and
 `JWT::Algorithm::EdDSA` when interoperating with the legacy EdDSA identifier. Provide a

@@ -34,6 +34,7 @@ module JWT
     MLDSA44
     MLDSA65
     MLDSA87
+    Ed25519
 
     # The algorithm identifier used in JOSE headers.
     def jose_name : String
@@ -104,7 +105,7 @@ module JWT
   end
 
   private def validate_signature_algorithm!(header, algorithm)
-    return unless algorithm.ed_dsa? || algorithm.ed448? || algorithm.ml_dsa?
+    return unless algorithm.ed_dsa? || algorithm.ed25519? || algorithm.ed448? || algorithm.ml_dsa?
 
     unless header["alg"]?.try(&.as_s?) == algorithm.jose_name
       raise DecodeError.new("Invalid alg in JWT header: expected #{algorithm.jose_name}")
@@ -164,7 +165,7 @@ module JWT
         raise VerificationError.new("Signature verification failed", e)
       end
       raise VerificationError.new("Signature verification failed") if !result
-    in Algorithm::EdDSA, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
+    in Algorithm::EdDSA, Algorithm::Ed25519, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
       verify_openssl_signature(algorithm, key, verify_data, encoded_signature)
     in Algorithm::HS256, Algorithm::HS384, Algorithm::HS512, Algorithm::None
       expected_encoded_signature = encoded_signature(algorithm, key, verify_data)
@@ -248,7 +249,7 @@ module JWT
       # ES256K uses secp256k1 curve with SHA-256
       pkey = OpenSSL::PKey::EC.new(key)
       asn1_to_raw(pkey.ec_sign(OpenSSL::Digest.new("sha256").update(data).final), pkey)
-    in Algorithm::EdDSA, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
+    in Algorithm::EdDSA, Algorithm::Ed25519, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
       OpenSSLSignature.sign(algorithm, key, data)
     end
   end

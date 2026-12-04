@@ -24,6 +24,7 @@ module JWT
 
     def key_algorithm(algorithm : Algorithm) : KeyAlgorithm
       case algorithm
+      when .ed25519? then KeyAlgorithm::Ed25519
       when .ed448?   then KeyAlgorithm::Ed448
       when .mldsa44? then KeyAlgorithm::MLDSA44
       when .mldsa65? then KeyAlgorithm::MLDSA65

@@ -29,7 +29,7 @@ A production-ready, enterprise-grade JWKS (JSON Web Key Set) helper for JWT vali
 - **RSA**: RS256, RS384, RS512
 - **RSA-PSS**: PS256, PS384, PS512
 - **ECDSA**: ES256, ES384, ES512, ES256K (secp256k1)
-- **EdDSA** supports Ed25519 with OpenSSL 1.1.1 or later, or LibreSSL 3.7 or later.
+- **Ed25519** requires OpenSSL 1.1.1 or later, or LibreSSL 3.7 or later, and also works under the EdDSA identifier.
 - **Ed448** requires OpenSSL 1.1.1 or later and also works under the EdDSA identifier.
 - **ML-DSA-44, ML-DSA-65, and ML-DSA-87** require OpenSSL 3.5 or later.
 - **HMAC**: HS256, HS384, HS512 (local tokens only)
@@ -352,7 +352,7 @@ JWT::JWKS.validate_roles(payload, ["admin"])  # => true/false
 - **PS256, PS384, PS512** - RSA-PSS with SHA-256/384/512
 - **ES256, ES384, ES512** - ECDSA with P-256/P-384/P-521 curves
 - **ES256K** - ECDSA with secp256k1 (Bitcoin/Ethereum curve)
-- **EdDSA, Ed448** use `OKP` keys with `crv: "Ed25519"` or `crv: "Ed448"` and a base64url-encoded `x` public key. Both curves convert to PEM public keys.
+- **Ed25519, Ed448, EdDSA** use `OKP` keys with a base64url-encoded `x` public key. Use a matching `crv` for `Ed25519` and `Ed448`. Legacy `EdDSA` accepts either curve. Both curves convert to PEM public keys.
 - **ML-DSA-44, ML-DSA-65, ML-DSA-87** use `AKP` keys with a matching `alg` and a base64url-encoded `pub` public key. [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html#section-3)
 
 ### For Local Tokens
@@ -406,14 +406,14 @@ Only algorithms in the allow-list are accepted:
 - RS256, RS384, RS512
 - PS256, PS384, PS512
 - ES256, ES384, ES512
-- EdDSA, Ed448
+- EdDSA, Ed25519, Ed448
 - ML-DSA-44, ML-DSA-65, ML-DSA-87
 
 Explicitly rejected: "none", HS256/384/512 (for JWKS)
 
 #### 2. JWK Validation
 - Cross-checks header `alg` against JWK `alg` field (if present)
-- Validates the key type and algorithm (RSA→RS*/PS*, EC→ES*, OKP→EdDSA/Ed448, AKP→ML-DSA)
+- Validates the key type and algorithm (RSA→RS*/PS*, EC→ES*, OKP→EdDSA/Ed25519/Ed448, AKP→ML-DSA)
 - Validates the EC or OKP curve against the algorithm
 - Checks `use` field is "sig" (if present)
 - Checks `key_ops` includes "verify" (if present)
@@ -535,7 +535,7 @@ Tested and verified with:
 | **Keycloak** | ✅ Fully Supported | RS256, ES256 | Realm & resource roles |
 | **Google** | ✅ Fully Supported | RS256 | Standard claims |
 | **AWS Cognito** | ✅ Fully Supported | RS256 | Standard claims |
-| **Any RFC-compliant OIDC** | ✅ Supported | RS*, PS*, ES*, EdDSA, Ed448, ML-DSA | Uses the documented OpenSSL version requirements |
+| **Any RFC-compliant OIDC** | ✅ Supported | RS*, PS*, ES*, EdDSA, Ed25519, Ed448, ML-DSA | Uses the documented OpenSSL version requirements |
 
 ## Limitations & Future Work
 
