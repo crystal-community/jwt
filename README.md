@@ -65,7 +65,23 @@ end
 * [x] RSA (RS256, RS384, RS512)
 * [x] RSA-PSS (PS256, PS384, PS512)
 * [x] ECDSA (ES256, ES256K, ES384, ES512)
-* [x] Edwards-curve Digital Signature Algorithm (EdDSA - crv: Ed25519)
+* [x] Edwards-curve Digital Signature Algorithm (`EdDSA` with Ed25519 or Ed448, and `Ed448`)
+* [x] ML-DSA (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`)
+
+Ed25519 uses `JWT::Algorithm::EdDSA` on OpenSSL 1.1.1 or later, or LibreSSL 3.7
+or later. Sign with a 32-byte hex-encoded seed or an unencrypted PKCS#8 PEM key.
+Pass a PEM public key for public-key verification. Direct decoding still accepts
+legacy hex keys, which can represent either a public key or a private seed.
+
+Ed448 requires OpenSSL 1.1.1 or later. Use `JWT::Algorithm::Ed448` for new tokens and
+`JWT::Algorithm::EdDSA` when interoperating with the legacy EdDSA identifier. Provide a
+57-byte hex-encoded private seed for signing or a 57-byte hex-encoded public key for
+verification. Both operations also accept PEM keys. [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2)
+
+ML-DSA requires OpenSSL 3.5 or later. Use `JWT::Algorithm::MLDSA44`,
+`JWT::Algorithm::MLDSA65`, or `JWT::Algorithm::MLDSA87`. Pass an unencrypted PKCS#8
+PEM private key or a hex-encoded 32-byte seed to sign. Pass a PEM public key or the
+hex-encoded raw public key to verify. [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html#section-5)
 
 ## Supported reserved claim names
 

@@ -53,11 +53,12 @@ ed_private_key_bytes = Bytes[
   0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae, 0x7f, 0x60,
 ]
 ed_private_key = ed_private_key_bytes.hexstring
+ed_public_key = OpenSSL::PKey::OneShot.from_private_key(ed_private_key_bytes, :ed25519).public_pem
 
 puts "EdDSA (Edwards-curve Digital Signature Algorithm):"
 token_eddsa = JWT.encode(payload, ed_private_key, JWT::Algorithm::EdDSA)
 puts "Token: #{token_eddsa[0..50]}..."
-decoded_eddsa = JWT.decode(token_eddsa, ed_private_key, JWT::Algorithm::EdDSA)
+decoded_eddsa = JWT.decode(token_eddsa, ed_public_key, JWT::Algorithm::EdDSA)
 puts "Decoded: #{decoded_eddsa[0]}"
 puts
 

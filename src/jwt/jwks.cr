@@ -36,7 +36,8 @@ module JWT
       "RS256", "RS384", "RS512",
       "PS256", "PS384", "PS512",
       "ES256", "ES384", "ES512",
-      "EdDSA",
+      "EdDSA", "Ed448",
+      "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
     }
 
     # Cached metadata and keys
@@ -142,7 +143,7 @@ module JWT
         audience: audience,
         validate_claims: validate_claims
       )
-    rescue e : JWT::DecodeError
+    rescue e : JWT::DecodeError | JWT::UnsupportedAlgorithmError
       nil
     end
 
@@ -296,7 +297,7 @@ module JWT
       )
 
       payload
-    rescue e : JWT::DecodeError
+    rescue e : JWT::DecodeError | JWT::UnsupportedAlgorithmError
       # Local validation failed, return nil to try JWKS
       nil
     end
@@ -321,19 +322,13 @@ module JWT
         end
       end
 
-      # Validate kty/curve compatibility with algorithm
-      case jwk.kty
-      when "RSA"
-        # RS256/RS384/RS512 or PS256/PS384/PS512
-        unless header_alg.starts_with?("RS") || header_alg.starts_with?("PS")
-          raise DecodeError.new("Algorithm '#{header_alg}' incompatible with JWK kty='RSA'")
-        end
-      when "EC"
-        # ES256/ES384/ES512 (+ ES256K)
-        unless header_alg.starts_with?("ES")
-          raise DecodeError.new("Algorithm '#{header_alg}' incompatible with JWK kty='EC'")
-        end
-        # Validate curve matches algorithm
+      algorithm = Algorithm.parse?(header_alg)
+      raise DecodeError.new("Unsupported algorithm '#{header_alg}'") unless algorithm
+      unless compatible_key?(jwk, algorithm)
+        raise DecodeError.new("Algorithm '#{header_alg}' incompatible with JWK kty='#{jwk.kty}' and crv='#{jwk.crv}'")
+      end
+
+      if jwk.kty == "EC"
         if crv = jwk.crv
           expected_crv = case header_alg
                          when "ES256"
@@ -351,18 +346,6 @@ module JWT
             raise DecodeError.new("EC curve mismatch: JWK crv='#{crv}' incompatible with alg='#{header_alg}'")
           end
         end
-      when "OKP"
-        # EdDSA with Ed25519
-        unless header_alg == "EdDSA"
-          raise DecodeError.new("Algorithm '#{header_alg}' incompatible with JWK kty='OKP'")
-        end
-        if crv = jwk.crv
-          unless crv == "Ed25519"
-            raise DecodeError.new("Only Ed25519 curve is supported for OKP keys, got: #{crv}")
-          end
-        end
-      else
-        raise DecodeError.new("Unsupported JWK kty: #{jwk.kty}")
       end
 
       # Validate key usage if present
@@ -379,7 +362,26 @@ module JWT
         end
       end
 
-      Algorithm.parse(header_alg)
+      algorithm
+    end
+
+    private def compatible_key?(jwk : JWK, algorithm : Algorithm) : Bool
+      case jwk.kty
+      when "RSA"
+        algorithm.to_s.starts_with?("RS") || algorithm.to_s.starts_with?("PS")
+      when "EC"
+        algorithm.to_s.starts_with?("ES")
+      when "OKP"
+        case jwk.crv
+        when "Ed25519" then algorithm == Algorithm::EdDSA
+        when "Ed448"   then algorithm.in?(Algorithm::EdDSA, Algorithm::Ed448)
+        else                false
+        end
+      when "AKP"
+        algorithm.ml_dsa? && jwk.alg == algorithm.jose_name
+      else
+        false
+      end
     end
 
     private def validate_with_jwks(
@@ -444,23 +446,11 @@ module JWT
 
       # Last resort: if no kid/x5t, try all keys of compatible type (bounded)
       unless jwk
-        compatible_keys = jwks.keys.select do |k|
-          begin
-            # Only try keys that could work with this algorithm
-            case k.kty
-            when "RSA"
-              alg.starts_with?("RS") || alg.starts_with?("PS")
-            when "EC"
-              alg.starts_with?("ES")
-            when "OKP"
-              alg == "EdDSA"
-            else
-              false
-            end
-          rescue
-            false
-          end
+        header_algorithm = Algorithm.parse?(alg)
+        unless header_algorithm && ALLOWED_ALGORITHMS.includes?(alg)
+          raise DecodeError.new("Algorithm '#{alg}' is not in the allow-list")
         end
+        compatible_keys = jwks.keys.select { |key| compatible_key?(key, header_algorithm) }
 
         # Try each compatible key (limit to first 5 to prevent DoS)
         compatible_keys.first(5).each do |candidate_key|

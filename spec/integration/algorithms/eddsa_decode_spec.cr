@@ -3,6 +3,8 @@ require "../../spec_helper"
 # This spec verifies compatibility with tokens from the l8w8jwt library
 # Reference: https://github.com/GlitchedPolygons/l8w8jwt/blob/master/examples/eddsa/decode.c
 describe "EdDSA decode compatibility" do
+  next unless OpenSSL::PKey::OneShot::Algorithm::Ed25519.supported?
+
   # Token from l8w8jwt example
   jwt_token = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImt0eSI6IkVDIiwiY3J2IjoiRWQyNTUxOSIsImtpZCI6InNvbWUta2V5LWlkLWhlcmUtMDEyMzQ1In0.eyJpYXQiOjE2MTA3MzQwMDEsImV4cCI6MTYxMDczNDYwMSwic3ViIjoiR29yZG9uIEZyZWVtYW4iLCJpc3MiOiJCbGFjayBNZXNhIiwiYXVkIjoiQWRtaW5pc3RyYXRvciIsImN0eCI6IlVuZm9yc2VlbiBDb25zZXF1ZW5jZXMiLCJhZ2UiOjI3LCJzaXplIjoxLjg1LCJhbGl2ZSI6dHJ1ZSwibnVsbHRlc3QiOm51bGx9.DoXYMXT7tCt51V0QdziP7NObCSsTKc_sqZUFY14nX_uPLL4LfYorQtwi3zFNVF9act_Nz5LruvH16XIxSderCA"
 

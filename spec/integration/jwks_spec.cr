@@ -811,7 +811,9 @@ describe JWT::JWKS do
         WebMock.reset
       end
 
-      it "converts EdDSA JWK to hex format and validates token" do
+      it "converts an Ed25519 JWK to PEM and validates the token" do
+        pending!("Ed25519 is unavailable") unless OpenSSL::PKey::OneShot::Algorithm::Ed25519.supported?
+
         # Generate Ed25519 key
         ed_private_bytes = Bytes[
           0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60,
@@ -820,7 +822,7 @@ describe JWT::JWKS do
           0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae, 0x7f, 0x60,
         ]
         ed_private_hex = ed_private_bytes.hexstring
-        ed_public_bytes = Ed25519.get_public_key(ed_private_bytes)
+        ed_public_bytes = OpenSSL::PKey::OneShot.from_private_key(ed_private_bytes, :ed25519).raw_public_key
         ed_public_b64 = Base64.urlsafe_encode(ed_public_bytes, false)
 
         # Create EdDSA token
@@ -845,6 +847,7 @@ describe JWT::JWKS do
             x:   ed_public_b64,
           }],
         }.to_json
+        JWT::JWKS::JWKSet.from_json(eddsa_jwk_json).keys.first.to_pem.should start_with("-----BEGIN PUBLIC KEY-----")
 
         WebMock.stub(:get, "#{sample_issuer}/.well-known/openid-configuration")
           .to_return(status: 200, body: {
@@ -868,12 +871,12 @@ describe JWT::JWKS do
         # Create mock JWK with unsupported curve
         bad_jwk = JWT::JWKS::JWK.from_json({
           kty: "OKP",
-          crv: "Ed448",
+          crv: "X448",
           kid: "bad-key",
           x:   "dGVzdA",
         }.to_json)
 
-        expect_raises(JWT::UnsupportedAlgorithmError, /Only Ed25519/) do
+        expect_raises(JWT::UnsupportedAlgorithmError, /Unsupported OKP curve/) do
           bad_jwk.to_pem
         end
       end

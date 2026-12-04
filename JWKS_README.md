@@ -29,7 +29,9 @@ A production-ready, enterprise-grade JWKS (JSON Web Key Set) helper for JWT vali
 - **RSA**: RS256, RS384, RS512
 - **RSA-PSS**: PS256, PS384, PS512
 - **ECDSA**: ES256, ES384, ES512, ES256K (secp256k1)
-- **EdDSA**: Ed25519
+- **EdDSA** supports Ed25519 with OpenSSL 1.1.1 or later, or LibreSSL 3.7 or later.
+- **Ed448** requires OpenSSL 1.1.1 or later and also works under the EdDSA identifier.
+- **ML-DSA-44, ML-DSA-65, and ML-DSA-87** require OpenSSL 3.5 or later.
 - **HMAC**: HS256, HS384, HS512 (local tokens only)
 
 ### Multi-Provider Support
@@ -350,7 +352,8 @@ JWT::JWKS.validate_roles(payload, ["admin"])  # => true/false
 - **PS256, PS384, PS512** - RSA-PSS with SHA-256/384/512
 - **ES256, ES384, ES512** - ECDSA with P-256/P-384/P-521 curves
 - **ES256K** - ECDSA with secp256k1 (Bitcoin/Ethereum curve)
-- **EdDSA** - Ed25519
+- **EdDSA, Ed448** use `OKP` keys with `crv: "Ed25519"` or `crv: "Ed448"` and a base64url-encoded `x` public key. Both curves convert to PEM public keys.
+- **ML-DSA-44, ML-DSA-65, ML-DSA-87** use `AKP` keys with a matching `alg` and a base64url-encoded `pub` public key. [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html#section-3)
 
 ### For Local Tokens
 - **HS256, HS384, HS512** - HMAC with SHA-256/384/512
@@ -387,7 +390,7 @@ Try local validation?
                 ↓
              Validate algorithm against JWK (kty, crv, use, key_ops)
                 ↓
-             Convert JWK to PEM (RS*, PS*, ES*, EdDSA supported)
+             Convert the JWK to a verification key
                 ↓
              Validate signature
                 ↓
@@ -403,14 +406,15 @@ Only algorithms in the allow-list are accepted:
 - RS256, RS384, RS512
 - PS256, PS384, PS512
 - ES256, ES384, ES512
-- EdDSA
+- EdDSA, Ed448
+- ML-DSA-44, ML-DSA-65, ML-DSA-87
 
 Explicitly rejected: "none", HS256/384/512 (for JWKS)
 
 #### 2. JWK Validation
 - Cross-checks header `alg` against JWK `alg` field (if present)
-- Validates `kty` compatibility (RSA→RS*/PS*, EC→ES*, OKP→EdDSA)
-- Validates EC curve matches algorithm (e.g., ES256 requires P-256)
+- Validates the key type and algorithm (RSA→RS*/PS*, EC→ES*, OKP→EdDSA/Ed448, AKP→ML-DSA)
+- Validates the EC or OKP curve against the algorithm
 - Checks `use` field is "sig" (if present)
 - Checks `key_ops` includes "verify" (if present)
 
@@ -470,7 +474,7 @@ crystal spec
 ```
 
 The specs cover:
-- JWK parsing and conversion to PEM (RSA, EC, EdDSA)
+- JWK parsing and conversion to verification keys (RSA, EC, OKP, AKP)
 - OIDC metadata fetching with HTTPS enforcement
 - JWKS fetching and HTTP caching (ETag, Cache-Control)
 - Algorithm allow-list and validation
@@ -531,7 +535,7 @@ Tested and verified with:
 | **Keycloak** | ✅ Fully Supported | RS256, ES256 | Realm & resource roles |
 | **Google** | ✅ Fully Supported | RS256 | Standard claims |
 | **AWS Cognito** | ✅ Fully Supported | RS256 | Standard claims |
-| **Any RFC-compliant OIDC** | ✅ Supported | RS*, PS*, ES*, EdDSA | Follows specifications |
+| **Any RFC-compliant OIDC** | ✅ Supported | RS*, PS*, ES*, EdDSA, Ed448, ML-DSA | Uses the documented OpenSSL version requirements |
 
 ## Limitations & Future Work
 

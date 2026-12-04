@@ -4,10 +4,10 @@ require "bindata/asn1"
 require "openssl/hmac"
 require "openssl_ext"
 require "crypto/subtle"
-require "ed25519"
 
 require "./jwt/version"
 require "./jwt/errors"
+require "./jwt/openssl_signature"
 
 module JWT
   extend self
@@ -30,6 +30,25 @@ module JWT
       PS512
     {% end %}
     EdDSA
+    Ed448
+    MLDSA44
+    MLDSA65
+    MLDSA87
+
+    # The algorithm identifier used in JOSE headers.
+    def jose_name : String
+      case self
+      when None    then "none"
+      when MLDSA44 then "ML-DSA-44"
+      when MLDSA65 then "ML-DSA-65"
+      when MLDSA87 then "ML-DSA-87"
+      else              to_s
+      end
+    end
+
+    def ml_dsa? : Bool
+      in?(MLDSA44, MLDSA65, MLDSA87)
+    end
   end
 
   def encode(payload, key : String, algorithm : Algorithm, **header_keys) : String
@@ -48,6 +67,7 @@ module JWT
     verify(key, algorithm, verify_data, encoded_signature) if verify
 
     header, payload = decode_verify_data(verify_data)
+    validate_signature_algorithm!(header, algorithm) if verify
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
@@ -71,13 +91,24 @@ module JWT
     end
     key = yield header, payload
 
-    verify(key, algorithm, verify_data, encoded_signature) if verify
+    if verify
+      verify(key, algorithm, verify_data, encoded_signature)
+      validate_signature_algorithm!(header, algorithm)
+    end
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
     {payload, header}
   rescue error : TypeCastError
     raise DecodeError.new("Invalid JWT payload", error)
+  end
+
+  private def validate_signature_algorithm!(header, algorithm)
+    return unless algorithm.ed_dsa? || algorithm.ed448? || algorithm.ml_dsa?
+
+    unless header["alg"]?.try(&.as_s?) == algorithm.jose_name
+      raise DecodeError.new("Invalid alg in JWT header: expected #{algorithm.jose_name}")
+    end
   end
 
   private def check_verify_data(verify_data)
@@ -133,34 +164,8 @@ module JWT
         raise VerificationError.new("Signature verification failed", e)
       end
       raise VerificationError.new("Signature verification failed") if !result
-    in Algorithm::EdDSA
-      begin
-        key_bytes = key.hexbytes
-
-        # Handle both private key (legacy) and public key (JWKS) inputs
-        signature = Base64.decode(encoded_signature)
-        message = verify_data.to_slice
-
-        verified = false
-        if key_bytes.size == 32
-          # Try as private key first (derive public key and verify)
-          public_key = Ed25519.get_public_key(key_bytes)
-          verified = Ed25519.verify(signature, message, public_key)
-
-          # If verification failed, try using key_bytes directly as public key (JWKS)
-          unless verified
-            verified = Ed25519.verify(signature, message, key_bytes) rescue false
-          end
-        else
-          # Derive public key from private key
-          public_key = Ed25519.get_public_key(key_bytes)
-          verified = Ed25519.verify(signature, message, public_key)
-        end
-
-        raise VerificationError.new("Signature verification failed") unless verified
-      rescue e
-        raise VerificationError.new("Signature verification failed", e)
-      end
+    in Algorithm::EdDSA, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
+      verify_openssl_signature(algorithm, key, verify_data, encoded_signature)
     in Algorithm::HS256, Algorithm::HS384, Algorithm::HS512, Algorithm::None
       expected_encoded_signature = encoded_signature(algorithm, key, verify_data)
       unless Crypto::Subtle.constant_time_compare(encoded_signature, expected_encoded_signature)
@@ -169,6 +174,15 @@ module JWT
     end
   end
   {% end %}
+
+  private def verify_openssl_signature(algorithm, key, data, encoded_signature)
+    verified = begin
+      OpenSSLSignature.verify(algorithm, key, data, Base64.decode(encoded_signature))
+    rescue e : ArgumentError | Base64::Error | OpenSSL::Error
+      raise VerificationError.new("Signature verification failed", e)
+    end
+    raise VerificationError.new("Signature verification failed") unless verified
+  end
 
   private def validate(payload, opts)
     check = payload.as_h
@@ -180,8 +194,7 @@ module JWT
   end
 
   def encode_header(algorithm : Algorithm, **keys) : String
-    alg = algorithm == Algorithm::None ? "none" : algorithm.to_s
-    header = {typ: "JWT", alg: alg}.merge(keys)
+    header = {typ: "JWT", alg: algorithm.jose_name}.merge(keys)
     base64_encode(header.to_json)
   end
 
@@ -235,16 +248,8 @@ module JWT
       # ES256K uses secp256k1 curve with SHA-256
       pkey = OpenSSL::PKey::EC.new(key)
       asn1_to_raw(pkey.ec_sign(OpenSSL::Digest.new("sha256").update(data).final), pkey)
-    in Algorithm::EdDSA
-      # Ed25519 expects bytes for both message and key
-      key_bytes = if key.starts_with?("-----")
-                    # If it's a PEM-formatted key, extract the raw bytes
-                    # For now, assume it's a hex string or raw bytes
-                    key.hexbytes
-                  else
-                    key.hexbytes
-                  end
-      Ed25519.sign(data.to_slice, key_bytes)
+    in Algorithm::EdDSA, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
+      OpenSSLSignature.sign(algorithm, key, data)
     end
   end
   {% end %}

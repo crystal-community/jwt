@@ -7,8 +7,8 @@ module JWT
       include JSON::Serializable
       include JSON::Serializable::Unmapped
 
-      # Key ID
-      property kid : String
+      # Key ID, when provided
+      property kid : String = ""
 
       # Key Type (RSA, EC, etc.)
       property kty : String
@@ -41,13 +41,16 @@ module JWT
       @[JSON::Field(key: "x5t#S256")]
       property x5t_s256 : String?
 
-      # OKP key parameter (Ed25519 public key)
+      # OKP private key parameter
       property? d : String?
+
+      # AKP public key
+      property pub : String?
 
       # Key operations
       property key_ops : Array(String)?
 
-      # Convert JWK to PEM format
+      # Convert the public key to PEM.
       def to_pem : String
         case kty
         when "RSA"
@@ -56,9 +59,15 @@ module JWT
           jwk_ec_to_pem
         when "OKP"
           jwk_okp_to_pem
+        when "AKP"
+          jwk_akp_to_pem
         else
           raise UnsupportedAlgorithmError.new("Unsupported key type: #{kty}")
         end
+      rescue e : OpenSSL::PKey::OneShot::UnsupportedAlgorithmError
+        raise UnsupportedAlgorithmError.new(e.message, e)
+      rescue e : Base64::Error | OpenSSL::Error
+        raise DecodeError.new("Invalid #{kty} public key", e)
       end
 
       private def jwk_rsa_to_pem : String
@@ -236,15 +245,27 @@ module JWT
         x_val = self.x
         raise DecodeError.new("Missing OKP key components (crv, x)") unless crv_val && x_val
 
-        # Only Ed25519 is supported for now
-        unless crv_val == "Ed25519"
-          raise UnsupportedAlgorithmError.new("Unsupported OKP curve: #{crv_val}. Only Ed25519 is supported")
+        case crv_val
+        when "Ed25519"
+          OpenSSL::PKey::OneShot.from_public_key(Base64.decode(x_val), :ed25519).public_pem
+        when "Ed448"
+          OpenSSL::PKey::OneShot.from_public_key(Base64.decode(x_val), :ed448).public_pem
+        else
+          raise UnsupportedAlgorithmError.new("Unsupported OKP curve: #{crv_val}")
+        end
+      end
+
+      private def jwk_akp_to_pem : String
+        alg_val = alg
+        pub_val = pub
+        raise DecodeError.new("Missing AKP key components (alg, pub)") unless alg_val && pub_val
+
+        algorithm = Algorithm.parse?(alg_val)
+        unless algorithm && algorithm.ml_dsa? && algorithm.jose_name == alg_val
+          raise UnsupportedAlgorithmError.new("Unsupported AKP algorithm: #{alg_val}")
         end
 
-        # For EdDSA, we return the raw key bytes as a hex string
-        # The JWT library expects Ed25519 keys in this format
-        x_bytes = Base64.decode(x_val)
-        x_bytes.hexstring
+        OpenSSL::PKey::OneShot.from_public_key(Base64.decode(pub_val), OpenSSLSignature.key_algorithm(algorithm)).public_pem
       end
     end
 
