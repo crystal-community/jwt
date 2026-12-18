@@ -86,7 +86,7 @@ describe "typ header" do
   context "with dynamic key block" do
     it "validates typ with block" do
       token = JWT.encode({"foo" => "bar"}, "key", JWT::Algorithm::HS256, typ: "at+jwt")
-      payload, header = JWT.decode(token, typ: "at+jwt") do |_header, _payload|
+      payload, header = JWT.decode(token, JWT::Algorithm::HS256, typ: "at+jwt") do |_header, _payload|
         "key"
       end
       payload.should eq({"foo" => "bar"})
@@ -96,7 +96,7 @@ describe "typ header" do
     it "raises InvalidTypError when typ does not match with block" do
       token = JWT.encode({"foo" => "bar"}, "key", JWT::Algorithm::HS256)
       expect_raises(JWT::InvalidTypError) do
-        JWT.decode(token, typ: "at+jwt") do |_header, _payload|
+        JWT.decode(token, JWT::Algorithm::HS256, typ: "at+jwt") do |_header, _payload|
           "key"
         end
       end

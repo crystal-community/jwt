@@ -19,7 +19,7 @@ describe "OpenSSL signature algorithms" do
 
     it "uses the Ed25519 JOSE identifier with hex and PEM keys" do
       token = JWT.encode(payload, ed25519_seed, ed25519)
-      decoded, header = JWT.decode(token) { ed25519_public }
+      decoded, header = JWT.decode(token, ed25519) { ed25519_public }
       header["alg"].should eq("Ed25519")
       decoded["sub"].should eq("test")
       Base64.decode(token.split('.').last).size.should eq(64)
@@ -106,7 +106,7 @@ describe "OpenSSL signature algorithms" do
         public_key.size.should eq(public_size)
 
         token = JWT.encode(payload, seed, algorithm)
-        decoded, header = JWT.decode(token) { public_key.hexstring }
+        decoded, header = JWT.decode(token, algorithm) { public_key.hexstring }
         header["alg"].should eq(name)
         decoded["sub"].should eq("test")
         Base64.decode(token.split('.').last).size.should eq(signature_size)

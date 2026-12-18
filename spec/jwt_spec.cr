@@ -27,13 +27,26 @@ describe JWT do
       payload.should eq({"k1" => "v1", "k2" => "v2"})
     end
 
-    it "decodes and verifies JWT with dynamic key and auto algorithm" do
-      token = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJrMSI6InYxIiwiazIiOiJ2MiJ9.spzfy63YQSKdoM3av9HHvLtWzFjPd1hbch2g3T1-nu4"
-      payload, header = JWT.decode(token) do |_header, _payload|
-        "SecretKey"
+    it "requires a pinned algorithm even for a valid signed token" do
+      token = JWT.encode({sub: "test"}, "key", JWT::Algorithm::HS256)
+      expect_raises(JWT::DecodeError) { JWT.decode(token, "key") }
+      expect_raises(JWT::DecodeError) { JWT.decode(token) { "key" } }
+    end
+
+    it "requires a nonempty verification key" do
+      algorithm = JWT::Algorithm::HS256
+      token = JWT.encode({sub: "test"}, "", algorithm)
+      expect_raises(JWT::VerificationError) { JWT.decode(token, algorithm: algorithm) }
+      expect_raises(JWT::VerificationError) { JWT.decode(token, algorithm) { "" } }
+    end
+
+    it "checks the declared algorithm even for a valid HMAC and before key lookup" do
+      algorithm = JWT::Algorithm::HS256
+      token = JWT.encode({sub: "test"}, "key", algorithm, alg: "HS384")
+      expect_raises(JWT::DecodeError, /expected HS256/) { JWT.decode(token, "key", algorithm) }
+      expect_raises(JWT::DecodeError, /expected HS256/) do
+        JWT.decode(token, algorithm) { raise "Unexpected key lookup" }
       end
-      header.should eq({"typ" => "JWT", "alg" => "HS256"})
-      payload.should eq({"k1" => "v1", "k2" => "v2"})
     end
   end
 

@@ -42,7 +42,7 @@ token = JWT.encode(payload, "SecretKey", JWT::Algorithm::HS256)
 token = JWT.encode(payload, "SecretKey", JWT::Algorithm::HS256, custom: "header")
 
 # Decoding
-payload, header = JWT.decode(token, "$secretKey", JWT::Algorithm::HS256)
+payload, header = JWT.decode(token, "SecretKey", JWT::Algorithm::HS256)
 # payload = {"foo" => "bar"}
 # header = {"typ" => "JWT", "alg" => "HS256"}
 
@@ -52,15 +52,15 @@ payload, header = JWT.decode(token, verify: false, validate: false)
 # Validation is checking if the token has expired etc
 
 # You may dynamically decide the key by passing a block to the decode function
-# the algorithm is optional, you can omit it to use algorithm defined in the header
+# Pin the algorithm before looking up a key. Block arguments are unverified.
 payload, header = JWT.decode(token, JWT::Algorithm::HS256) do |header, payload|
-  "the key"
+  "SecretKey"
 end
 ```
 
 ## Supported algorithms
 
-* [x] none
+* [x] none (encoding only)
 * [x] HMAC (HS256, HS384, HS512)
 * [x] RSA (RS256, RS384, RS512)
 * [x] RSA-PSS (PS256, PS384, PS512)

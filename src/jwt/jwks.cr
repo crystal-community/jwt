@@ -143,7 +143,7 @@ module JWT
         audience: audience,
         validate_claims: validate_claims
       )
-    rescue e : JWT::DecodeError | JWT::UnsupportedAlgorithmError
+    rescue JWT::DecodeError | JWT::UnsupportedAlgorithmError
       nil
     end
 
@@ -278,14 +278,14 @@ module JWT
     ) : JSON::Any?
       local_keys = @local_keys
       local_algorithm = @local_algorithm
-      return nil unless local_keys && local_algorithm
+      return unless local_keys && local_algorithm
 
       # Check if this is a local token (by kid or other heuristic)
       kid = header["kid"]?.try(&.as_s?)
-      return nil unless kid
+      return unless kid
 
       key = local_keys[kid]?
-      return nil unless key
+      return unless key
 
       # Validate with local key
       payload, _ = JWT.decode(
@@ -297,7 +297,7 @@ module JWT
       )
 
       payload
-    rescue e : JWT::DecodeError | JWT::UnsupportedAlgorithmError
+    rescue JWT::DecodeError | JWT::UnsupportedAlgorithmError
       # Local validation failed, return nil to try JWKS
       nil
     end
@@ -339,8 +339,6 @@ module JWT
                            "P-521"
                          when "ES256K"
                            "secp256k1"
-                         else
-                           nil
                          end
           if expected_crv && crv != expected_crv
             raise DecodeError.new("EC curve mismatch: JWK crv='#{crv}' incompatible with alg='#{header_alg}'")
@@ -454,23 +452,21 @@ module JWT
 
         # Try each compatible key (limit to first 5 to prevent DoS)
         compatible_keys.first(5).each do |candidate_key|
-          begin
-            algorithm = pick_algorithm_from_jwk(candidate_key, alg)
-            pem = candidate_key.to_pem
-            payload, _ = JWT.decode(
-              token,
-              key: pem,
-              algorithm: algorithm,
-              verify: true,
-              validate: validate_claims,
-              aud: audience,
-              iss: token_issuer
-            )
-            return payload
-          rescue
-            # Try next key
-            next
-          end
+          algorithm = pick_algorithm_from_jwk(candidate_key, alg)
+          pem = candidate_key.to_pem
+          payload, _ = JWT.decode(
+            token,
+            key: pem,
+            algorithm: algorithm,
+            verify: true,
+            validate: validate_claims,
+            aud: audience,
+            iss: token_issuer
+          )
+          return payload
+        rescue
+          # Try next key
+          next
         end
 
         raise DecodeError.new("No valid key found for token verification")

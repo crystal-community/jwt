@@ -60,15 +60,18 @@ module JWT
     segments.join(".")
   end
 
-  def decode(token : String, key : String = "", algorithm : Algorithm = Algorithm::None, verify = true, validate = true, **options) : Tuple
+  def decode(token : String, key : String = "", algorithm : Algorithm? = nil, verify = true, validate = true, **options) : Tuple
     verify_data, _, encoded_signature = token.rpartition('.')
 
     check_verify_data(verify_data)
 
-    verify(key, algorithm, verify_data, encoded_signature) if verify
+    if verify
+      algorithm = verification_algorithm!(algorithm)
+      verify(key, algorithm, verify_data, encoded_signature)
+    end
 
     header, payload = decode_verify_data(verify_data)
-    validate_signature_algorithm!(header, algorithm) if verify
+    validate_signature_algorithm!(header, algorithm) if verify && algorithm
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
@@ -83,19 +86,12 @@ module JWT
     check_verify_data(verify_data)
     header, payload = decode_verify_data(verify_data)
 
-    if algorithm.nil?
-      begin
-        algorithm = Algorithm.parse header["alg"].as_s
-      rescue error : ArgumentError | KeyError
-        raise DecodeError.new("Invalid alg in JWT header", error)
-      end
-    end
-    key = yield header, payload
-
     if verify
-      verify(key, algorithm, verify_data, encoded_signature)
+      algorithm = verification_algorithm!(algorithm)
       validate_signature_algorithm!(header, algorithm)
     end
+    key = yield header, payload
+    verify(key, algorithm, verify_data, encoded_signature) if verify && algorithm
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
@@ -104,9 +100,14 @@ module JWT
     raise DecodeError.new("Invalid JWT payload", error)
   end
 
-  private def validate_signature_algorithm!(header, algorithm)
-    return unless algorithm.ed_dsa? || algorithm.ed25519? || algorithm.ed448? || algorithm.ml_dsa?
+  private def verification_algorithm!(algorithm)
+    if algorithm.nil? || algorithm.none?
+      raise DecodeError.new("A signing algorithm is required for verification")
+    end
+    algorithm
+  end
 
+  private def validate_signature_algorithm!(header, algorithm)
     unless header["alg"]?.try(&.as_s?) == algorithm.jose_name
       raise DecodeError.new("Invalid alg in JWT header: expected #{algorithm.jose_name}")
     end
@@ -139,7 +140,11 @@ module JWT
   {% begin %}
   # public key verification for RSA and ECDSA algorithms
   private def verify(key, algorithm, verify_data, encoded_signature)
+    raise VerificationError.new("A verification key is required") if key.empty?
+
     case algorithm
+    in Algorithm::None
+      raise VerificationError.new("Unsigned tokens cannot be verified")
     in Algorithm::RS256, Algorithm::RS384, Algorithm::RS512
       rsa = OpenSSL::PKey::RSA.new(key)
       digest = OpenSSL::Digest.new("sha#{algorithm.to_s[2..-1]}")
@@ -167,7 +172,7 @@ module JWT
       raise VerificationError.new("Signature verification failed") if !result
     in Algorithm::EdDSA, Algorithm::Ed25519, Algorithm::Ed448, Algorithm::MLDSA44, Algorithm::MLDSA65, Algorithm::MLDSA87
       verify_openssl_signature(algorithm, key, verify_data, encoded_signature)
-    in Algorithm::HS256, Algorithm::HS384, Algorithm::HS512, Algorithm::None
+    in Algorithm::HS256, Algorithm::HS384, Algorithm::HS512
       expected_encoded_signature = encoded_signature(algorithm, key, verify_data)
       unless Crypto::Subtle.constant_time_compare(encoded_signature, expected_encoded_signature)
         raise VerificationError.new("Signature verification failed")

@@ -39,7 +39,7 @@ describe "ES256K decode compatibility" do
     payload["ctx"].should eq("Unforseen Consequences")
     payload["age"].should eq(27)
     payload["size"].should eq(1.85)
-    payload["alive"].should eq(true)
+    payload["alive"].as_bool.should be_true
     payload["nulltest"].as_nil.should be_nil
   end
 
@@ -85,7 +85,7 @@ describe "ES256K decode compatibility" do
     payload["size"].as_f.should eq(1.85)
 
     # Boolean
-    payload["alive"].as_bool.should eq(true)
+    payload["alive"].as_bool.should be_true
 
     # Null (JSON null is represented as JSON::Any, use .as_nil to extract)
     payload["nulltest"].as_nil.should be_nil

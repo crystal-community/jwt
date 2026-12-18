@@ -71,8 +71,8 @@ module JWT
       end
 
       private def jwk_rsa_to_pem : String
-        n_val = self.n
-        e_val = self.e
+        n_val = n
+        e_val = e
         raise DecodeError.new("Missing RSA key components (n, e)") unless n_val && e_val
 
         modulus = OpenSSL::BN.from_bin(Base64.decode(n_val))
@@ -89,9 +89,9 @@ module JWT
       end
 
       private def jwk_ec_to_pem : String
-        crv_val = self.crv
-        x_val = self.x
-        y_val = self.y
+        crv_val = crv
+        x_val = x
+        y_val = y
         raise DecodeError.new("Missing EC key components (crv, x, y)") unless crv_val && x_val && y_val
 
         # Map JWK curve names to OpenSSL curve names
@@ -241,8 +241,8 @@ module JWT
       end
 
       private def jwk_okp_to_pem : String
-        crv_val = self.crv
-        x_val = self.x
+        crv_val = crv
+        x_val = x
         raise DecodeError.new("Missing OKP key components (crv, x)") unless crv_val && x_val
 
         case crv_val

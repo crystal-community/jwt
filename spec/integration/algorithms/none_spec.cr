@@ -10,9 +10,20 @@ describe "none algorithm" do
     token = JWT.encode(payload, secret_key, alg)
     token.should eq(expected_token)
 
-    decoded_token = JWT.decode(token, secret_key, alg)
+    decoded_token = JWT.decode(token, verify: false)
     decoded_token[0].should eq(payload)
     decoded_token[1].should eq({"typ" => "JWT", "alg" => "none"})
+  end
+
+  it "rejects unsigned tokens during verification" do
+    ["none", "None"].each do |name|
+      token = JWT.encode(payload, secret_key, alg, alg: name)
+      expect_raises(JWT::DecodeError) { JWT.decode(token) }
+      expect_raises(JWT::DecodeError) { JWT.decode(token) { secret_key } }
+      expect_raises(JWT::DecodeError) { JWT.decode(token, secret_key, alg) }
+      expect_raises(JWT::DecodeError) { JWT.decode(token, alg) { secret_key } }
+      expect_raises(JWT::DecodeError) { JWT.decode(token, JWT::Algorithm::HS256) { secret_key } }
+    end
   end
 
   context "when token contains not 3 segments" do
