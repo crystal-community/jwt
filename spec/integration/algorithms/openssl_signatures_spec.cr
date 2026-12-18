@@ -75,7 +75,7 @@ describe "OpenSSL signature algorithms" do
 
         other = algorithm == JWT::Algorithm::Ed448 ? JWT::Algorithm::EdDSA : JWT::Algorithm::Ed448
         expect_raises(JWT::DecodeError, /Invalid alg in JWT header/) { JWT.decode(token, ed448_public, other) }
-        expect_raises(JWT::VerificationError) { JWT.decode(token, ed448_public, JWT::Algorithm::Ed25519) }
+        expect_raises(JWT::DecodeError, /expected Ed25519/) { JWT.decode(token, ed448_public, JWT::Algorithm::Ed25519) }
 
         WebMock.stub(:get, jwks_uri)
           .to_return(status: 200, body: {keys: [ed448_jwk.merge({alg: algorithm.jose_name})]}.to_json)
@@ -120,7 +120,7 @@ describe "OpenSSL signature algorithms" do
         header_part, _, signature_part = token.split('.')
         tampered = "#{header_part}.#{JWT.encode_payload({iss: issuer, sub: "altered"})}.#{signature_part}"
         expect_raises(JWT::VerificationError) { JWT.decode(tampered, public_pem, algorithm) }
-        expect_raises(JWT::VerificationError) { JWT.decode(token, public_pem, JWT::Algorithm::Ed448) }
+        expect_raises(JWT::DecodeError, /expected Ed448/) { JWT.decode(token, public_pem, JWT::Algorithm::Ed448) }
         expect_raises(ArgumentError, /32-byte/) { JWT.encode(payload, "00", algorithm) }
 
         jwks_stub = WebMock.stub(:get, jwks_uri).to_return(status: 200, body: {keys: [jwk]}.to_json)

@@ -18,10 +18,9 @@ describe "none algorithm" do
   it "rejects unsigned tokens during verification" do
     ["none", "None"].each do |name|
       token = JWT.encode(payload, secret_key, alg, alg: name)
-      expect_raises(JWT::DecodeError) { JWT.decode(token) }
-      expect_raises(JWT::DecodeError) { JWT.decode(token) { secret_key } }
-      expect_raises(JWT::DecodeError) { JWT.decode(token, secret_key, alg) }
-      expect_raises(JWT::DecodeError) { JWT.decode(token, alg) { secret_key } }
+      expect_raises(ArgumentError) { JWT.decode(token, secret_key, alg) }
+      expect_raises(ArgumentError) { JWT.decode(token, alg) { secret_key } }
+      expect_raises(JWT::DecodeError) { JWT.decode(token, secret_key, JWT::Algorithm::HS256) }
       expect_raises(JWT::DecodeError) { JWT.decode(token, JWT::Algorithm::HS256) { secret_key } }
     end
   end

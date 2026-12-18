@@ -1,3 +1,22 @@
+#### v2.2.0 2026-12-18
+
+Verification now requires the expected algorithm, and code that could skip or
+weaken verification no longer compiles.
+
+* BREAKING: `JWT.decode(token, key)` and `JWT.decode(token) { key }` are compile errors.
+  Pass the algorithm: `JWT.decode(token, key, JWT::Algorithm::HS256)` or
+  `JWT.decode(token, JWT::Algorithm::HS256) { key }`.
+  Previously the first accepted any token with an empty signature and the second
+  verified with whatever algorithm the token's own header named
+* BREAKING: decoding without an algorithm requires a literal `verify: false`.
+  `verify: true` or a variable is a compile error, as is passing a key block
+  with `verify: false`
+* BREAKING: the `alg` header must match the expected algorithm for every
+  algorithm, and is checked before the key block is called
+* BREAKING: `Algorithm::None` can no longer be used to verify a token, and an
+  empty verification key is rejected. Both raise `ArgumentError`
+* Adds `JWT.decode_unverified(token)`, equivalent to `JWT.decode(token, verify: false)`
+
 #### v1.1.0 2018-06-17
 
 * Adds RSA token support

@@ -46,16 +46,22 @@ payload, header = JWT.decode(token, "SecretKey", JWT::Algorithm::HS256)
 # payload = {"foo" => "bar"}
 # header = {"typ" => "JWT", "alg" => "HS256"}
 
-# You can optionally ignore verification and validation if you want to inspect the token
-payload, header = JWT.decode(token, verify: false, validate: false)
-# Verification checks the signature
-# Validation is checking if the token has expired etc
+# The algorithm is required, the token's own `alg` header is never trusted.
+# These do not compile:
+#   JWT.decode(token, "SecretKey")
+#   JWT.decode(token) { "SecretKey" }
 
 # You may dynamically decide the key by passing a block to the decode function
 # Pin the algorithm before looking up a key. Block arguments are unverified.
 payload, header = JWT.decode(token, JWT::Algorithm::HS256) do |header, payload|
   "SecretKey"
 end
+
+# To inspect a token without checking its signature, say so with a literal
+# `verify: false` (or call JWT.decode_unverified). The result is untrusted.
+payload, header = JWT.decode(token, verify: false, validate: false)
+# Validation is checking if the token has expired etc
+# `verify: true`, a variable, or a key block here does not compile
 ```
 
 ## Supported algorithms

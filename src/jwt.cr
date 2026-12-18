@@ -60,18 +60,30 @@ module JWT
     segments.join(".")
   end
 
-  def decode(token : String, key : String = "", algorithm : Algorithm? = nil, verify = true, validate = true, **options) : Tuple
+  # Decodes a token, verifying its signature with *key* and the pinned *algorithm*.
+  #
+  # The algorithm is required: the `alg` header of a token is chosen by whoever
+  # sent it and must never decide how the token is verified.
+  def decode(token : String, key : String, algorithm : Algorithm, verify : Bool = true, validate = true, **options) : Tuple
+    decode(token, algorithm, verify, validate, **options) { key }
+  end
+
+  # Decodes a token, verifying its signature with the pinned *algorithm* and the
+  # key returned by the block.
+  #
+  # The block receives the header and payload before they have been verified.
+  def decode(token : String, algorithm : Algorithm, verify : Bool = true, validate = true, **options, &) : Tuple
     verify_data, _, encoded_signature = token.rpartition('.')
 
     check_verify_data(verify_data)
+    header, payload = decode_verify_data(verify_data)
 
     if verify
-      algorithm = verification_algorithm!(algorithm)
-      verify(key, algorithm, verify_data, encoded_signature)
+      verification_algorithm!(algorithm)
+      validate_signature_algorithm!(header, algorithm)
     end
-
-    header, payload = decode_verify_data(verify_data)
-    validate_signature_algorithm!(header, algorithm) if verify && algorithm
+    key = yield header, payload
+    verify(key, algorithm, verify_data, encoded_signature) if verify
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
@@ -80,18 +92,56 @@ module JWT
     raise DecodeError.new("Invalid JWT payload", error)
   end
 
-  def decode(token : String, algorithm : Algorithm? = nil, verify = true, validate = true, **options, &) : Tuple
-    verify_data, _, encoded_signature = token.rpartition('.')
+  # Decodes a token without an algorithm, which is only possible when the
+  # signature check is switched off with a literal `verify: false`:
+  #
+  # ```
+  # payload, header = JWT.decode(token, verify: false)
+  # ```
+  #
+  # Anything else fails to compile, so a token can never go unverified, or be
+  # verified with an algorithm of its own choosing, by accident.
+  macro decode(token, *, verify = nil, **options, &block)
+    {% if options[:algorithm] %}
+      {% rest = [] of Nil %}
+      {% rest << "verify: #{verify}" unless verify.is_a?(NilLiteral) %}
+      {% for name, value in options %}
+        {% rest << "#{name.id}: #{value}" unless name == :key || name == :algorithm %}
+      {% end %}
+      {% if options[:key] %}
+        ::JWT.decode({{ token }}, {{ options[:key] }}, {{ options[:algorithm] }}, {{ rest.join(", ").id }}) {{ block }}
+      {% elsif block %}
+        ::JWT.decode({{ token }}, {{ options[:algorithm] }}, {{ rest.join(", ").id }}) {{ block }}
+      {% else %}
+        {% raise "JWT.decode needs a key, or a block returning one, to verify a token" %}
+      {% end %}
+    {% elsif verify.is_a?(BoolLiteral) && verify == false %}
+      {% if block %}
+        {% raise "JWT.decode with `verify: false` does not check the signature, so a key block " \
+                 "would never be used. Remove the block, or pass the expected algorithm to verify" %}
+      {% end %}
+      ::JWT.decode_unverified({{ token }}, {{ options.double_splat }})
+    {% elsif verify.is_a?(NilLiteral) %}
+      {% raise "JWT.decode needs the expected algorithm to verify a token, e.g. " \
+               "JWT.decode(token, key, JWT::Algorithm::HS256) or " \
+               "JWT.decode(token, JWT::Algorithm::HS256) { key }. " \
+               "Pass a literal `verify: false` to decode without checking the signature" %}
+    {% else %}
+      {% raise "JWT.decode without an algorithm cannot verify a token, so `verify:` must be the " \
+               "literal `false` here. Pass the expected algorithm to verify the signature" %}
+    {% end %}
+  end
+
+  # Decodes a token **without checking its signature**. The result is whatever
+  # the sender of the token wrote and must not be trusted.
+  #
+  # `JWT.decode(token, verify: false)` expands to this method.
+  def decode_unverified(token : String, validate = true, **options) : Tuple
+    verify_data, _, _ = token.rpartition('.')
 
     check_verify_data(verify_data)
     header, payload = decode_verify_data(verify_data)
 
-    if verify
-      algorithm = verification_algorithm!(algorithm)
-      validate_signature_algorithm!(header, algorithm)
-    end
-    key = yield header, payload
-    verify(key, algorithm, verify_data, encoded_signature) if verify && algorithm
     validate_typ!(header, options[:typ]?) if options[:typ]?
     validate(payload, options) if validate
 
@@ -101,10 +151,7 @@ module JWT
   end
 
   private def verification_algorithm!(algorithm)
-    if algorithm.nil? || algorithm.none?
-      raise DecodeError.new("A signing algorithm is required for verification")
-    end
-    algorithm
+    raise ArgumentError.new("Algorithm::None cannot verify a token, pass the expected signing algorithm") if algorithm.none?
   end
 
   private def validate_signature_algorithm!(header, algorithm)
@@ -140,7 +187,7 @@ module JWT
   {% begin %}
   # public key verification for RSA and ECDSA algorithms
   private def verify(key, algorithm, verify_data, encoded_signature)
-    raise VerificationError.new("A verification key is required") if key.empty?
+    raise ArgumentError.new("A verification key is required") if key.empty?
 
     case algorithm
     in Algorithm::None
